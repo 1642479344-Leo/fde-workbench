@@ -1,0 +1,10 @@
+{
+  "name": "FDE 实战学习工作台",
+  "short_name": "FDE工作台",
+  "description": "面向 A 线轻代码业务交付流的跨端游戏化 FDE 学习工作台",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1A1410",
+  "theme_color": "#1A1410",
+  "icons": []
+}

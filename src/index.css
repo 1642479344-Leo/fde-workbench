@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  --bg-deep: #1a1410;
+  --bg-surface: #251d17;
+  --bg-card: #2f241d;
+  --bg-card-elevated: #3a2c23;
+  --border-gold: rgba(217, 160, 72, 0.28);
+  --border-gold-strong: rgba(240, 179, 84, 0.65);
+  --amber-primary: #e8a849;
+  --amber-glow: #f5c36c;
+  --text-ivory: #f7efe4;
+  --text-muted: #b9a690;
+  --success-jade: #6bc497;
+  --warning-coral: #e8835a;
+}
+
+body {
+  background:
+    radial-gradient(circle at 18% 8%, rgba(232, 168, 73, 0.13), transparent 42%),
+    radial-gradient(circle at 85% 22%, rgba(217, 119, 54, 0.09), transparent 40%),
+    linear-gradient(180deg, #1a1410 0%, #221a14 50%, #17120e 100%);
+  background-attachment: fixed;
+  color: var(--text-ivory);
+  min-height: 100vh;
+}
+
+.amber-card {
+  background: linear-gradient(160deg, rgba(53, 40, 31, 0.92), rgba(38, 29, 23, 0.95));
+  border: 1px solid var(--border-gold);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(245, 195, 108, 0.12);
+}
+
+.amber-card-active {
+  background: linear-gradient(160deg, rgba(65, 48, 35, 0.95), rgba(43, 32, 24, 0.98));
+  border: 1px solid var(--border-gold-strong);
+  box-shadow:
+    0 0 24px rgba(232, 168, 73, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(245, 195, 108, 0.22);
+}
+
+.amber-btn {
+  background: linear-gradient(135deg, #f0b657 0%, #d48b35 100%);
+  color: #1f160f;
+  box-shadow:
+    0 4px 16px rgba(232, 168, 73, 0.32),
+    inset 0 1px 0 rgba(255, 244, 219, 0.45);
+}
+
+.amber-btn:hover {
+  filter: brightness(1.06);
+}
+
+.amber-btn:active {
+  transform: scale(0.985);
+}
+
+.gold-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 168, 73, 0.35), transparent);
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
