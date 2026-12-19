@@ -57,6 +57,31 @@ export interface QuestProgress {
   feynmanNote: string
   difficulty: 'easy' | 'just_right' | 'hard' | null
   completedAt?: string
+  // ---- 2.0 增量字段（全部可选，旧数据不受影响）----
+  checkedSteps?: number[]
+  stuckNote?: string
+  snoozedUntil?: string
+  focusMinutes?: number
+  aiGrade?: AiGrade
+  microReview?: { tag: string; insight: string }
+}
+
+export interface AiGrade {
+  score: number
+  tier: '透彻' | '抓准核心' | '需再补全'
+  highlight: string
+  gap: string
+}
+
+export interface AskNote {
+  id: string
+  sync_code: string
+  level_id: string | null
+  selected_text: string | null
+  question: string
+  answer: string
+  is_saved_for_review: boolean
+  created_at: string
 }
 
 export interface DeliveryCard {
@@ -74,11 +99,23 @@ export interface StudyLog {
   sync_code: string
   quest_id: string
   quest_title: string
-  action_type: 'puzzle_pass' | 'hint_used' | 'feynman_submit' | 'quest_complete' | 'difficulty_flag'
+  action_type:
+    | 'puzzle_pass'
+    | 'hint_used'
+    | 'feynman_submit'
+    | 'quest_complete'
+    | 'difficulty_flag'
+    // 2.0 新增类型
+    | 'micro_review'
+    | 'stuck'
+    | 'reschedule'
+    | 'idea'
   exp_gained: number
   dimension_deltas: Partial<RadarScores>
   note?: string
   created_at?: string
+  ai_score?: number | null
+  ai_feedback?: AiGrade | null
 }
 
 export interface WorkbenchState {
@@ -95,6 +132,7 @@ export interface WorkbenchState {
   delivery_cards: DeliveryCard[]
   custom_quests: Quest[]
   updated_at: string
+  daily_minutes?: Record<string, number> | null
 }
 
 export const DIMENSION_META: DimensionMeta[] = [
@@ -122,7 +160,7 @@ export function createInitialState(syncCode = 'leo-fde-main'): WorkbenchState {
     level: 1,
     exp: 0,
     streak_days: 1,
-    last_active_date: new Date().toISOString().slice(0, 10),
+    last_active_date: localDateKey(),
     today_minutes: 0,
     radar_scores: { ...DEFAULT_RADAR_SCORES },
     completed_quests: [],
@@ -131,6 +169,14 @@ export function createInitialState(syncCode = 'leo-fde-main'): WorkbenchState {
     custom_quests: [],
     updated_at: new Date().toISOString(),
   }
+}
+
+/** 本地时区日期 YYYY-MM-DD（修复旧版用 UTC 导致早上 8 点前算成前一天） */
+export function localDateKey(d: Date = new Date()): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 export function calcLevelFromExp(exp: number): { level: number; currentExp: number; nextLevelExp: number } {

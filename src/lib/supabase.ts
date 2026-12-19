@@ -114,6 +114,19 @@ export async function fetchRecentLogs(syncCode: string, limit = 12): Promise<Stu
   return data as StudyLog[]
 }
 
+/** 最早一条学习日志的时间，用来算「FDE 进阶第 X 天」 */
+export async function fetchFirstLogDate(syncCode: string): Promise<string | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('study_logs')
+    .select('created_at')
+    .eq('sync_code', syncCode)
+    .order('created_at', { ascending: true })
+    .limit(1)
+  if (error || !data || data.length === 0) return null
+  return (data[0] as { created_at: string }).created_at
+}
+
 export function subscribeToCloudState(
   syncCode: string,
   onUpdate: (remoteState: WorkbenchState) => void
