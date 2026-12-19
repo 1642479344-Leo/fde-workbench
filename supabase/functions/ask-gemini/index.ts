@@ -64,9 +64,22 @@ function adminClient() {
   })
 }
 
+// 已下线或对新 Key 必返 404 的旧型号（即使环境变量残留也自动跳过，省去一次无效请求）
+const RETIRED_MODELS = new Set(['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'])
+// 遇到型号不存在、限流或上游短暂拥堵（503 等）时自动顺延切换备用模型
+const FAILOVER_STATUS = new Set([404, 429, 500, 502, 503, 504])
+const TTFB_TIMEOUT_MS = 14000
+
 function modelCandidates(): string[] {
-  const custom = Deno.env.get('GEMINI_MODEL')
-  const list = [custom, 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean) as string[]
+  const custom = (Deno.env.get('GEMINI_MODEL') ?? '').trim()
+  const activeCustom = custom && !RETIRED_MODELS.has(custom) ? custom : ''
+  const list = [
+    activeCustom,
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
+  ].filter(Boolean)
   return [...new Set(list)]
 }
 
@@ -94,17 +107,53 @@ async function callGemini(
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${
       stream ? 'streamGenerateContent?alt=sse' : 'generateContent'
     }`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    })
+    const send = async (payload: Record<string, unknown>): Promise<Response | null> => {
+      const t0 = Date.now()
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort('ttfb_timeout'), TTFB_TIMEOUT_MS)
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        })
+        console.log(`[ask-gemini] model=${model} stream=${stream} status=${res.status} ttfb_ms=${Date.now() - t0}`)
+        return res
+      } catch (err) {
+        console.log(`[ask-gemini] model=${model} stream=${stream} status=fetch_err ttfb_ms=${Date.now() - t0} err=${String(err)}`)
+        return null
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
+    let res = await send(body)
+    // 首包超时或网络抖动：直接顺延下一个备用模型
+    if (!res) continue
+
+    // 兼容不支持 thinkingLevel / thinkingConfig 的型号（自动剥离后重试一次）
+    if (res.status === 400 && (body.generationConfig as Record<string, unknown> | undefined)?.thinkingConfig) {
+      const errText = await res.clone().text().catch(() => '')
+      if (/thinking/i.test(errText)) {
+        const gen = { ...(body.generationConfig as Record<string, unknown>) }
+        delete gen.thinkingConfig
+        res = await send({ ...body, generationConfig: gen })
+        if (!res) continue
+      }
+    }
     if (res.ok) return res
     last = res
-    // 只有“型号不存在”才换下一个型号，其它错误直接返回
-    if (res.status !== 404) return res
+    // 遇到 404 / 429 / 503 等可恢复错误顺延切换备用模型；401/403 等不可恢复错误直接返回
+    if (!FAILOVER_STATUS.has(res.status)) return res
   }
-  return last as Response
+  return (
+    last ??
+    new Response(JSON.stringify({ error: 'upstream_timeout' }), {
+      status: 504,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    })
+  )
 }
 
 Deno.serve(async (req) => {
@@ -189,7 +238,11 @@ Deno.serve(async (req) => {
       {
         systemInstruction: { parts: [{ text: ASK_SYSTEM }] },
         contents,
-        generationConfig: { temperature: 0.6, maxOutputTokens: 1400 },
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 1200,
+          thinkingConfig: { thinkingLevel: 'low' },
+        },
       },
       true,
     )
@@ -251,6 +304,8 @@ Deno.serve(async (req) => {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.3,
+          maxOutputTokens: 600,
+          thinkingConfig: { thinkingLevel: 'low' },
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
