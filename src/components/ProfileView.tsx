@@ -303,8 +303,8 @@ export function ProfileView({
       <section className="paper-lg p-5 space-y-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-serif-cn text-[17px] font-bold text-[#1f1f1f]">整体学习进度</h2>
-            <span className="text-[12.5px] text-[#8a7e72] tabular-nums">
+            <h2 className="font-serif-cn text-[17px] font-bold text-[#1f1f1f] shrink-0">整体学习进度</h2>
+            <span className="text-[12.5px] text-[#8a7e72] tabular-nums text-right">
               总进度 {progressStats.totalPercent}% · 已完成 {progressStats.doneCount}/
               {progressStats.total} 关
             </span>

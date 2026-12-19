@@ -309,28 +309,28 @@ export function FocusView({
   const targetMMSS = `${String(quest.durationMinutes).padStart(2, '0')}:00`
 
   return (
-    <div className="min-h-[100dvh] pb-[calc(112px+var(--safe-bottom))] anim-fade-up">
+    <div className="min-h-[100dvh] pb-[calc(164px+var(--safe-bottom))] anim-fade-up">
       {/* 顶部毛玻璃吸顶栏：返回 + 安静计时器 + 开始/暂停 */}
       <div className="sticky top-0 z-30 pt-safe pb-2 bg-gradient-to-b from-[#faf9f5] via-[#faf9f5]/90 to-transparent">
         <div className="glass rounded-full px-3 py-2 flex items-center justify-between gap-2">
           <button
             onClick={handleBack}
-            className="inline-flex items-center gap-1 text-[13px] text-[#6f645a] px-2 py-1 rounded-full active:bg-[#f3efea]"
+            className="inline-flex items-center gap-1 text-[13px] text-[#6f645a] px-2 py-1 rounded-full whitespace-nowrap shrink-0 active:bg-[#f3efea]"
           >
             <ArrowLeft className="w-4 h-4" />
             返回计划
           </button>
 
-          <div className="inline-flex items-center gap-1.5 text-[12.5px] text-[#6f645a] tabular-nums">
-            <Target className="w-3.5 h-3.5 text-[#d97757]" />
-            <span>
-              {running ? '正在聚焦' : '已暂停'} · {formatMMSS(elapsedSec)} / {targetMMSS}
+          <div className="inline-flex items-center gap-1.5 text-[12.5px] text-[#6f645a] tabular-nums whitespace-nowrap truncate">
+            <Target className="w-3.5 h-3.5 text-[#d97757] shrink-0" />
+            <span className="truncate">
+              {running ? '聚焦' : '暂停'} · {formatMMSS(elapsedSec)} / {targetMMSS}
             </span>
           </div>
 
           <button
             onClick={() => setRunning((r) => !r)}
-            className="pill py-1 px-2.5 text-[12px] font-medium text-[#6f645a] active:bg-[#e7e0d8]"
+            className="pill py-1 px-2.5 text-[12px] font-medium text-[#6f645a] whitespace-nowrap shrink-0 active:bg-[#e7e0d8]"
           >
             {running ? (
               <>
@@ -539,7 +539,7 @@ export function FocusView({
             value={feynmanDraft}
             onChange={(e) => setFeynmanDraft(e.target.value)}
             placeholder="用你自己的大白话写 2～3 句（直接点 iPhone 键盘右下角麦克风口述最快）…"
-            className="field text-[15px]"
+            className="field"
           />
 
           <div className="rounded-2xl bg-[#f3efea] px-3.5 py-3 space-y-1.5">
@@ -737,7 +737,7 @@ export function FocusView({
               value={microInsight}
               onChange={(e) => setMicroInsight(e.target.value)}
               placeholder="一句话记下今天最大的启发（选填）…"
-              className="field text-[14.5px]"
+              className="field text-[16px]"
             />
           </div>
 

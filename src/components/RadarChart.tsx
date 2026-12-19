@@ -11,9 +11,9 @@ export function RadarChart({
   pendingCalibration = true,
   onBoostDimension,
 }: RadarChartProps) {
-  const cx = 170
-  const cy = 132
-  const rMax = 84
+  const cx = 180
+  const cy = 138
+  const rMax = 80
 
   const polar = (index: number, value: number): [number, number] => {
     const angle = (Math.PI * 2 * index) / DIMENSION_META.length - Math.PI / 2
@@ -47,8 +47,8 @@ export function RadarChart({
       {/* 居中六边形蛛网雷达图 */}
       <div className="flex justify-center">
         <svg
-          viewBox="0 0 340 264"
-          className="w-full max-w-[330px] h-auto"
+          viewBox="0 0 360 284"
+          className="w-full max-w-[336px] h-auto overflow-visible"
           role="img"
           aria-label="六维能力雷达图"
         >
@@ -92,11 +92,11 @@ export function RadarChart({
           {/* 顶点与维度标签 */}
           {DIMENSION_META.map((d, i) => {
             const [px, py] = polar(i, scores[d.key] ?? 0)
-            const [lx, ly] = polar(i, 122)
+            const [lx, ly] = polar(i, 120)
             let anchor: 'start' | 'middle' | 'end' = 'middle'
             if (lx < cx - 16) anchor = 'end'
             else if (lx > cx + 16) anchor = 'start'
-            const dy = ly < cy - 50 ? -5 : ly > cy + 50 ? 11 : 2
+            const dy = ly < cy - 50 ? -10 : ly > cy + 50 ? 8 : 1
 
             return (
               <g key={d.key}>
@@ -130,8 +130,8 @@ export function RadarChart({
       {onBoostDimension && weaknesses.length > 0 && (
         <div className="pt-1 flex items-center justify-between gap-2 rounded-2xl bg-[#faf7f3] px-3.5 py-2.5 text-[12.5px]">
           <span className="text-[#8a7e72] truncate">
-            下一阶段可优先补强：
-            <strong className="text-[#1f1f1f] font-medium ml-1">
+            优先补强：
+            <strong className="text-[#1f1f1f] font-medium ml-0.5">
               {weaknesses.map((w) => w.shortLabel).join(' · ')}
             </strong>
           </span>

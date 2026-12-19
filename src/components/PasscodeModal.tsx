@@ -100,7 +100,7 @@ export function PasscodeModal({ open, onClose, onVerified }: PasscodeModalProps)
             onChange={(e) => setInput(e.target.value)}
             placeholder="输入你在 Supabase 设置的口令"
             autoComplete="current-password"
-            className="field text-[15px]"
+            className="field"
           />
 
           {hint && (

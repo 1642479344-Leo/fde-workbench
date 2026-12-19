@@ -372,7 +372,7 @@ export function AskLayer({
               onChange={(e) => setSession((p) => ({ ...p, input: e.target.value }))}
               placeholder="继续追问…"
               enterKeyHint="send"
-              className="flex-1 bg-transparent outline-none text-[15px] py-1.5 placeholder:text-[#b5aa9f]"
+              className="flex-1 bg-transparent outline-none text-[16px] py-1.5 placeholder:text-[#b5aa9f]"
             />
             <button
               type="submit"

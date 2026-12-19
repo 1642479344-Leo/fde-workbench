@@ -61,7 +61,7 @@ export function StuckSheet({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="随手写一句卡住的地方（可用输入法语音直接说）…"
-          className="field text-[15px]"
+          className="field"
         />
 
         <div className="flex items-center gap-2.5 pt-1">

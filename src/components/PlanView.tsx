@@ -135,7 +135,7 @@ export function PlanView({
           <span className="text-[11px] uppercase tracking-[0.14em] text-[#8a7e72] font-medium">
             01 · TODAY&apos;S FOCUS
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span className="pill text-[11.5px] py-1 px-2.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${

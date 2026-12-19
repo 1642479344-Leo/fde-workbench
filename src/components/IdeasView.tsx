@@ -74,7 +74,7 @@ export function IdeasView({ logs, onSubmitIdea, onToast }: IdeasViewProps) {
               <div className="text-[12px] text-[#8a7e72]">支持手机键盘语音输入 · 提交后自动收起</div>
             </div>
           </div>
-          <span className="pill">速记</span>
+          <span className="pill shrink-0 whitespace-nowrap">速记</span>
         </button>
       ) : (
         <form onSubmit={handleSubmit} className="paper-lg p-5 space-y-3.5 anim-fade-up">
@@ -112,7 +112,7 @@ export function IdeasView({ logs, onSubmitIdea, onToast }: IdeasViewProps) {
             onChange={(e) => setDraft(e.target.value)}
             placeholder="比如：可以帮楼下美容院做一个微信预约空档查询 MVP…"
             autoFocus
-            className="field text-[15px]"
+            className="field"
           />
 
           <div className="flex items-center justify-between gap-3">

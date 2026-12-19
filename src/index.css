@@ -192,14 +192,14 @@ body {
   bottom: max(12px, var(--safe-bottom));
 }
 
-/* ---------- 输入框 ---------- */
+/* ---------- 输入框（字号固定 16px 防止 iPhone Safari 点击输入时强制放大页面） ---------- */
 .field {
   width: 100%;
   background: #fdfcfa;
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 12px 14px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.6;
   color: var(--ink);
   outline: none;

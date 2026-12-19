@@ -175,7 +175,7 @@ ${feynmanLines || '- 暂无费曼复述记录'}
               value={syncInput}
               onChange={(e) => setSyncInput(e.target.value)}
               placeholder="如 leo-fde-main"
-              className="field py-2 text-[14px]"
+              className="field py-2 text-[16px]"
             />
             <button
               type="button"
