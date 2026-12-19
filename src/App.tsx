@@ -4,11 +4,16 @@ import { BUILTIN_QUESTS } from './data/quests'
 import { AskLayer } from './components/AskLayer'
 import { PlanView } from './components/PlanView'
 import { FocusView } from './components/FocusView'
+import { ReviewView } from './components/ReviewView'
+import { IdeasView } from './components/IdeasView'
+import { ProfileView } from './components/ProfileView'
+import { SettingsSheet } from './components/SettingsSheet'
 import { PasscodeModal } from './components/PasscodeModal'
 import { StuckSheet } from './components/StuckSheet'
 import { getPasscode } from './lib/ai'
 import { usePersistentState } from './lib/persist'
 import {
+  fetchFirstLogDate,
   fetchOrCreateCloudState,
   fetchRecentLogs,
   recordStudyLog,
@@ -33,11 +38,13 @@ const SYNC_CODE_STORAGE_KEY = 'fde_workbench_active_sync_code'
 const PASSCODE_SKIP_SESSION_KEY = 'fde_v2_passcode_skipped'
 
 export default function App() {
-  const [syncCode] = useState<string>(
+  const [syncCode, setSyncCode] = useState<string>(
     () => localStorage.getItem(SYNC_CODE_STORAGE_KEY) || 'leo-fde-main',
   )
   const [state, setState] = useState<WorkbenchState>(() => createInitialState(syncCode))
-  const [logs, setLogs] = useState<StudyLog[]>([])
+  const [cloudLogs, setCloudLogs] = useState<StudyLog[]>([])
+  const [localIdeas, setLocalIdeas] = usePersistentState<StudyLog[]>('local_ideas_backup', [])
+  const [firstLogDate, setFirstLogDate] = useState<string | null>(null)
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'syncing' | 'local'>(
     'connecting',
   )
@@ -50,6 +57,7 @@ export default function App() {
   )
 
   const [stuckQuestId, setStuckQuestId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [hasPasscode, setHasPasscode] = useState<boolean>(() => Boolean(getPasscode()))
   const [passcodeOpen, setPasscodeOpen] = useState<boolean>(() => {
     if (getPasscode()) return false
@@ -74,8 +82,12 @@ export default function App() {
       setSyncStatus(source === 'cloud' ? 'synced' : 'local')
     })
 
-    fetchRecentLogs(syncCode, 40).then((recent) => {
-      if (alive) setLogs(recent)
+    fetchRecentLogs(syncCode, 60).then((recent) => {
+      if (alive) setCloudLogs(recent)
+    })
+
+    fetchFirstLogDate(syncCode).then((firstDate) => {
+      if (alive) setFirstLogDate(firstDate)
     })
 
     const unsubscribe = subscribeToCloudState(syncCode, (remoteState) => {
@@ -90,6 +102,23 @@ export default function App() {
       unsubscribe()
     }
   }, [syncCode])
+
+  // 合并云端日志与本地离线灵感兜底，去重后按时间倒序
+  const logs = useMemo(() => {
+    const seen = new Set<string>()
+    const merged: StudyLog[] = []
+    for (const item of [...cloudLogs, ...localIdeas]) {
+      const sig = `${item.action_type}|${item.created_at ?? ''}|${item.note ?? ''}`
+      if (seen.has(sig)) continue
+      seen.add(sig)
+      merged.push(item)
+    }
+    return merged.sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0
+      return tb - ta
+    })
+  }, [cloudLogs, localIdeas])
 
   const allQuests = useMemo(
     () => [...BUILTIN_QUESTS, ...(state.custom_quests ?? [])].sort((a, b) => a.order - b.order),
@@ -119,7 +148,7 @@ export default function App() {
   }
 
   const pushLog = (logItem: StudyLog) => {
-    setLogs((prev) => [logItem, ...prev])
+    setCloudLogs((prev) => [logItem, ...prev])
     void recordStudyLog(logItem)
   }
 
@@ -191,13 +220,11 @@ export default function App() {
       })
     }
 
-    // 若本轮计时器未满 1 分钟（如快速完成），按关卡预计时长兜底记入；若已累计真实专注分钟，则不再重复叠加
     const fallbackMinutes = extra.sessionFocusMinutes > 0 ? 0 : quest.durationMinutes
     const baseToday = state.daily_minutes?.[nowDay] ?? (isNewDay ? 0 : state.today_minutes)
     const nextToday = baseToday + fallbackMinutes
     const nextDaily = { ...(state.daily_minutes ?? {}), [nowDay]: nextToday }
 
-    // 通关后若原先有卡点，保留或按用户意愿在卡点抽屉清除；此处清除今日改期标记
     const cleanedProgress: QuestProgress = {
       ...progress,
       snoozedUntil: undefined,
@@ -245,7 +272,7 @@ export default function App() {
       created_at: new Date().toISOString(),
     })
 
-    // 2) 记录微复盘日志（供复盘沉淀时间线与窗口 2 晚间复盘读取）
+    // 2) 记录微复盘日志
     pushLog({
       sync_code: state.sync_code,
       quest_id: quest.id,
@@ -348,6 +375,44 @@ export default function App() {
     showToast('没关系，保持节奏比赶进度更重要')
   }
 
+  const handleSubmitIdea = (tag: string, content: string) => {
+    const item: StudyLog = {
+      sync_code: state.sync_code,
+      quest_id: 'idea-inbox',
+      quest_title: tag,
+      action_type: 'idea',
+      exp_gained: 0,
+      dimension_deltas: {},
+      note: content,
+      created_at: new Date().toISOString(),
+    }
+    setLocalIdeas((prev) => [item, ...prev.slice(0, 29)])
+    pushLog(item)
+    showToast('已收好灵感，继续专注当下')
+  }
+
+  const handleBoostDimension = (dim: DimensionKey) => {
+    const match =
+      allQuests.find((q) => q.primaryDimensions.includes(dim) && !state.completed_quests.includes(q.id)) ??
+      allQuests.find((q) => q.primaryDimensions.includes(dim))
+    if (match) {
+      setActiveQuestId(match.id)
+    }
+  }
+
+  const handleSwitchSyncCode = (raw: string) => {
+    const cleaned = raw.trim()
+    if (cleaned.length < 3) {
+      showToast('同步口令至少需要 3 个字符')
+      return
+    }
+    localStorage.setItem(SYNC_CODE_STORAGE_KEY, cleaned)
+    setSyncStatus('connecting')
+    setSyncCode(cleaned)
+    setSettingsOpen(false)
+    showToast(`已切换至同步口令：${cleaned}`)
+  }
+
   return (
     <AskLayer showFab={Boolean(activeQuest)} onToast={showToast}>
       <div className="min-h-[100dvh] max-w-[440px] mx-auto px-5">
@@ -392,24 +457,37 @@ export default function App() {
               />
             )}
 
-            {activeTab !== 'plan' && (
-              <div className="pt-6 space-y-4 anim-fade-up">
-                <div className="paper-lg p-6 space-y-2">
-                  <div className="pill pill-accent">小步 B 待装入</div>
-                  <h2 className="font-serif-cn text-[21px] font-bold text-[#1f1f1f]">
-                    {activeTab === 'review'
-                      ? '复盘沉淀'
-                      : activeTab === 'ideas'
-                        ? '灵感暂存'
-                        : '我的学习档案'}
-                  </h2>
-                  <p className="text-[14px] text-[#8a7e72] leading-relaxed">
-                    当前处于「小步 A」验收节点（已加载云端 {state.completed_quests.length}/
-                    {allQuests.length} 关进度与 {logs.length} 条记录）。你验收完「学习计划 +
-                    聚焦执行」后，下一步立刻装入本页完整视图。
-                  </p>
-                </div>
-              </div>
+            {activeTab === 'review' && (
+              <ReviewView
+                state={state}
+                allQuests={allQuests}
+                logs={logs}
+                hasPasscode={hasPasscode}
+                onStartQuest={(q) => setActiveQuestId(q.id)}
+                onClearStuck={handleClearStuck}
+                onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'ideas' && (
+              <IdeasView
+                logs={logs}
+                onSubmitIdea={handleSubmitIdea}
+                onToast={showToast}
+              />
+            )}
+
+            {activeTab === 'profile' && (
+              <ProfileView
+                state={state}
+                allQuests={allQuests}
+                logs={logs}
+                firstLogDate={firstLogDate}
+                syncStatus={syncStatus}
+                hasPasscode={hasPasscode}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onBoostDimension={handleBoostDimension}
+              />
             )}
           </main>
         )}
@@ -455,6 +533,20 @@ export default function App() {
           onClose={() => setStuckQuestId(null)}
           onSaveStuck={handleSaveStuck}
           onClearStuck={handleClearStuck}
+        />
+
+        {/* 设置与安全锁抽屉 */}
+        <SettingsSheet
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          state={state}
+          allQuests={allQuests}
+          hasPasscode={hasPasscode}
+          onOpenPasscode={() => setPasscodeOpen(true)}
+          onPasscodeCleared={() => setHasPasscode(false)}
+          onSwitchSyncCode={handleSwitchSyncCode}
+          onImportState={(restored) => void persistState(restored)}
+          onToast={showToast}
         />
 
         {/* 防盗刷安全口令弹窗 */}
