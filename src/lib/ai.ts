@@ -1,8 +1,12 @@
 // 调用 ask-gemini 云函数的前端封装（只带访问口令，绝不包含任何管理员秘钥）
 import type { AiGrade, AskNote } from '../types'
 
-const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? ''
-const PUBLISHABLE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ?? ''
+const SUPABASE_URL =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  'https://vyllshlayzqdjdmagxog.supabase.co'
+const PUBLISHABLE_KEY =
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
+  'sb_publishable_w2Qp4rM1mLzkINgSRdWKGA_YPYPtUxE'
 const FN_URL = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/ask-gemini` : ''
 
 const PASSCODE_KEY = 'fde_v2_access_passcode'

@@ -1,13 +1,17 @@
 import { createClient } from '@supabase/supabase-js'
 import { createInitialState, type StudyLog, type WorkbenchState } from '../types'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+const supabaseUrl =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  'https://vyllshlayzqdjdmagxog.supabase.co'
+const supabaseKey =
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
+  'sb_publishable_w2Qp4rM1mLzkINgSRdWKGA_YPYPtUxE'
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabaseKey!)
+  ? createClient(supabaseUrl, supabaseKey)
   : null
 
 const LOCAL_KEY_PREFIX = 'fde_workbench_state_'
