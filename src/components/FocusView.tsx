@@ -246,8 +246,15 @@ export function FocusView({
       setAiGrade(res)
       syncProgress({ aiGrade: res, feynmanNote: feynmanDraft.trim() })
     } catch (e) {
+      console.error('[FocusView.triggerAiGrade] AI 点评请求失败:', {
+        questId: quest.id,
+        code: e instanceof AiError ? e.code : (e as Error | undefined)?.name,
+        status: e instanceof AiError ? e.status : undefined,
+        detail: e instanceof AiError ? e.detail : e instanceof Error ? e.message : String(e),
+        rawError: e,
+      })
       if (e instanceof AiError && e.code === 'unauthorized') {
-        setGradeNotice('访问口令校验未通过，可点击右侧重新输入口令后再评。')
+        setGradeNotice('访问口令不对或已更换，请到「我的 → 设置」重设口令后再点「重试」。')
       } else {
         setGradeNotice(`${friendlyAiError(e)}（不影响你先完成微复盘同步进度）`)
       }
