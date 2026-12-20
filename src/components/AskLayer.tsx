@@ -224,7 +224,7 @@ export function AskLayer({
     [hideCapsule, send],
   )
 
-  const close = () => setSession((prev) => ({ ...prev, open: false }))
+  const close = useCallback(() => setSession((prev) => ({ ...prev, open: false })), [])
 
   const saveNote = async (m: AskMessage) => {
     if (m.saved || m.pending || m.error) return
@@ -268,10 +268,10 @@ export function AskLayer({
         </button>
       )}
 
-      {/* 兜底入口：作业页右下角小按钮 */}
+      {/* 兜底入口：作业页右下角小按钮（重新点开时保留刚才收起的对话与输入草稿） */}
       {showFab && !session.open && (
         <button
-          onClick={() => openAsk({ quote: '' })}
+          onClick={() => openAsk()}
           aria-label="自由提问"
           className="fixed z-[45] right-5 glass rounded-full w-12 h-12 flex items-center justify-center text-[#b9613f] anim-fade-in"
           style={{ bottom: 'calc(96px + var(--safe-bottom))' }}
@@ -280,31 +280,49 @@ export function AskLayer({
         </button>
       )}
 
-      <Sheet open={session.open} onClose={close} height="63dvh" dim={0.06} zIndex={80} label="提问抽屉">
-        {/* 引用区 */}
-        <div className="px-5 pb-2 shrink-0">
-          {session.quote ? (
-            <div className="flex items-start gap-2 rounded-2xl bg-[#f3efea] px-3.5 py-2.5">
-              <span className="text-[13px] leading-relaxed text-[#6f645a] line-clamp-3 flex-1">
-                「{session.quote}」
-              </span>
-              <button
-                onClick={() => setSession((p) => ({ ...p, quote: '' }))}
-                aria-label="移除引用"
-                className="shrink-0 p-0.5 text-[#8a7e72]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div className="text-[13px] text-[#8a7e72] px-1">
-              自由提问{session.levelTitle ? ` · ${session.levelTitle}` : ''}
-            </div>
-          )}
-        </div>
-
-        {/* 对话区 */}
-        <div ref={listRef} className="flex-1 overflow-y-auto px-5 py-2 space-y-4 no-scrollbar">
+      <Sheet
+        open={session.open}
+        onClose={close}
+        height="63dvh"
+        dim={0.06}
+        zIndex={80}
+        label="提问抽屉"
+        header={
+          <div className="px-5 pb-2.5">
+            {session.quote ? (
+              <div className="flex items-start gap-2 rounded-2xl bg-[#f3efea] px-3.5 py-2.5">
+                <span className="text-[13px] leading-relaxed text-[#6f645a] line-clamp-3 flex-1">
+                  「{session.quote}」
+                </span>
+                <button
+                  type="button"
+                  data-no-drag
+                  onClick={() => setSession((p) => ({ ...p, quote: '' }))}
+                  aria-label="移除引用"
+                  className="shrink-0 p-1 -m-0.5 text-[#8a7e72]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="text-[13px] text-[#8a7e72] px-1 pt-0.5">
+                自由提问{session.levelTitle ? ` · ${session.levelTitle}` : ''}
+              </div>
+            )}
+          </div>
+        }
+      >
+        {/* 对话区：Flex 内唯一纵向滚动容器，严格隔离 iOS 滚动链 */}
+        <div
+          ref={listRef}
+          data-sheet-scroll
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-2 space-y-4 no-scrollbar"
+          style={{
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'contain',
+            touchAction: 'pan-y',
+          }}
+        >
           {session.messages.length === 0 && (
             <div className="text-[13px] text-[#a1958a] pt-2 leading-relaxed">
               选一个快捷追问，或者直接在下面输入你的问题（手机上可以用输入法的语音转文字）。
@@ -346,8 +364,8 @@ export function AskLayer({
           )}
         </div>
 
-        {/* 快捷追问 + 输入框 */}
-        <div className="shrink-0 px-4 pt-2 pb-3 space-y-2.5">
+        {/* 快捷追问 + 输入框：非滚动区彻底禁用纵向触摸透传 */}
+        <div className="shrink-0 px-4 pt-2 pb-3 space-y-2.5" style={{ touchAction: 'none' }}>
           <div className="flex gap-2 overflow-x-auto no-scrollbar">
             {QUICK_ASKS.map((q) => (
               <button
