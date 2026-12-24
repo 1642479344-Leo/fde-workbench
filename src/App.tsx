@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookMarked, Calendar, Lightbulb, User } from 'lucide-react'
 import { BUILTIN_QUESTS } from './data/quests'
 import { AskLayer } from './components/AskLayer'
@@ -16,7 +16,10 @@ import {
   fetchFirstLogDate,
   fetchOrCreateCloudState,
   fetchRecentLogs,
+  loadLocalState,
+  mergeWorkbenchStates,
   recordStudyLog,
+  saveLocalState,
   subscribeToCloudState,
   syncStateToCloud,
 } from './lib/supabase'
@@ -41,7 +44,14 @@ export default function App() {
   const [syncCode, setSyncCode] = useState<string>(
     () => localStorage.getItem(SYNC_CODE_STORAGE_KEY) || 'leo-fde-main',
   )
-  const [state, setState] = useState<WorkbenchState>(() => createInitialState(syncCode))
+  // 启动优先读取本机缓存，绝不默认用空白 Lv.1 覆盖开局
+  const [state, setState] = useState<WorkbenchState>(
+    () => loadLocalState(syncCode) ?? createInitialState(syncCode),
+  )
+  // 云端加载锁：在 fetchOrCreateCloudState 真正拉回云端数据前，严禁自动向云端写入
+  const cloudReadyRef = useRef<boolean>(false)
+  const pendingOfflineMinutesRef = useRef<Record<string, number>>({})
+  const lastSyncedStampRef = useRef<string>('')
   const [cloudLogs, setCloudLogs] = useState<StudyLog[]>([])
   const [localIdeas, setLocalIdeas] = usePersistentState<StudyLog[]>('local_ideas_backup', [])
   const [firstLogDate, setFirstLogDate] = useState<string | null>(null)
@@ -58,6 +68,9 @@ export default function App() {
 
   const [stuckQuestId, setStuckQuestId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // 托管「全部关卡目录」展开状态：进关卡回顾或切换底部 Tab 后均保持上次手动展开的状态
+  const [planCatalogOpen, setPlanCatalogOpen] = useState<boolean>(false)
+  const pendingPlanScrollYRef = useRef<number | null>(null)
   const [hasPasscode, setHasPasscode] = useState<boolean>(() => Boolean(getPasscode()))
   const [passcodeOpen, setPasscodeOpen] = useState<boolean>(() => {
     if (getPasscode()) return false
@@ -72,14 +85,45 @@ export default function App() {
     }, 3000)
   }
 
-  // 加载云端存档并订阅实时联动（严格保护现有双核链路）
+  // 加载云端存档并订阅实时联动（严格保护现有双核链路 + 防倒退锁）
   useEffect(() => {
     let alive = true
+    cloudReadyRef.current = false
+    pendingOfflineMinutesRef.current = {}
 
-    fetchOrCreateCloudState(syncCode).then(({ state: loaded, source }) => {
+    fetchOrCreateCloudState(syncCode).then(({ state: loaded, source, cloudReady, errorMessage }) => {
       if (!alive) return
-      setState(loaded)
-      setSyncStatus(source === 'cloud' ? 'synced' : 'local')
+      const pendingDays = { ...pendingOfflineMinutesRef.current }
+      pendingOfflineMinutesRef.current = {}
+
+      setState((prev) => {
+        const merged = prev.sync_code === syncCode ? mergeWorkbenchStates(loaded, prev) : loaded
+        if (Object.keys(pendingDays).length === 0) {
+          saveLocalState(merged)
+          return merged
+        }
+        const nextDaily: Record<string, number> = { ...(merged.daily_minutes ?? {}) }
+        for (const [day, addMins] of Object.entries(pendingDays)) {
+          const cloudDayBase =
+            loaded.daily_minutes?.[day] ??
+            (loaded.last_active_date === day ? loaded.today_minutes : 0)
+          nextDaily[day] = Math.max(nextDaily[day] ?? 0, cloudDayBase + addMins)
+        }
+        const activeDay = merged.last_active_date ?? localDateKey()
+        const withPending: WorkbenchState = {
+          ...merged,
+          daily_minutes: nextDaily,
+          today_minutes: nextDaily[activeDay] ?? merged.today_minutes,
+        }
+        saveLocalState(withPending)
+        return withPending
+      })
+
+      cloudReadyRef.current = cloudReady
+      setSyncStatus(cloudReady && source === 'cloud' ? 'synced' : 'local')
+      if (!cloudReady && errorMessage) {
+        showToast('云端暂未连通，已开启本地保护模式（不会覆盖云端进度）')
+      }
     })
 
     fetchRecentLogs(syncCode, 60).then((recent) => {
@@ -92,9 +136,11 @@ export default function App() {
 
     const unsubscribe = subscribeToCloudState(syncCode, (remoteState) => {
       if (!alive) return
-      setState(remoteState)
+      setState((prev) => mergeWorkbenchStates(prev, remoteState))
       setSyncStatus('synced')
-      showToast('已同步最新云端进度')
+      if (remoteState.updated_at && remoteState.updated_at !== lastSyncedStampRef.current) {
+        showToast('已同步最新云端进度')
+      }
     })
 
     return () => {
@@ -135,6 +181,32 @@ export default function App() {
     [stuckQuestId, allQuests],
   )
 
+  // 从「学习计划」进入关卡前记住当前滚动位置，退出关卡返回时无感滚回原位
+  const handleStartQuestFromPlan = (q: Quest) => {
+    pendingPlanScrollYRef.current = window.scrollY || window.pageYOffset || 0
+    setActiveQuestId(q.id)
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+    })
+  }
+
+  useEffect(() => {
+    if (activeQuest || activeTab !== 'plan') return
+    const savedY = pendingPlanScrollYRef.current
+    if (savedY === null) return
+    pendingPlanScrollYRef.current = null
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior })
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [activeQuest, activeTab])
+
   // 修复跨天不归零：优先读取 daily_minutes[today]，否则仅当 last_active_date 是今天时才读 today_minutes
   const today = localDateKey()
   const todayFocusMinutes =
@@ -142,9 +214,21 @@ export default function App() {
 
   const persistState = async (next: WorkbenchState) => {
     setState(next)
+    saveLocalState(next)
+    // 云端尚未完成首次安全拉取或处于弱网只读保护时，仅存本地，严禁向云端推送
+    if (!cloudReadyRef.current) {
+      setSyncStatus('local')
+      return
+    }
     setSyncStatus('syncing')
-    const ok = await syncStateToCloud(next)
-    setSyncStatus(ok ? 'synced' : 'local')
+    const res = await syncStateToCloud(next)
+    if (res.ok) {
+      lastSyncedStampRef.current = res.state.updated_at
+      setState((cur) => mergeWorkbenchStates(cur, res.state))
+      setSyncStatus('synced')
+    } else {
+      setSyncStatus('local')
+    }
   }
 
   const pushLog = (logItem: StudyLog) => {
@@ -168,6 +252,10 @@ export default function App() {
   const handleAddFocusMinutes = (deltaMinutes: number) => {
     if (deltaMinutes <= 0) return
     const nowDay = localDateKey()
+    if (!cloudReadyRef.current) {
+      pendingOfflineMinutesRef.current[nowDay] =
+        (pendingOfflineMinutesRef.current[nowDay] ?? 0) + deltaMinutes
+    }
     setState((prev) => {
       const isNewDay = prev.last_active_date !== nowDay
       const baseToday = prev.daily_minutes?.[nowDay] ?? (isNewDay ? 0 : prev.today_minutes)
@@ -181,7 +269,19 @@ export default function App() {
         daily_minutes: nextDaily,
         updated_at: new Date().toISOString(),
       }
-      void syncStateToCloud(next).then((ok) => setSyncStatus(ok ? 'synced' : 'local'))
+      saveLocalState(next)
+      if (cloudReadyRef.current) {
+        void syncStateToCloud(next).then((res) => {
+          if (res.ok) {
+            lastSyncedStampRef.current = res.state.updated_at
+            setSyncStatus('synced')
+          } else {
+            setSyncStatus('local')
+          }
+        })
+      } else {
+        setSyncStatus('local')
+      }
       return next
     })
   }
@@ -406,7 +506,10 @@ export default function App() {
       showToast('同步口令至少需要 3 个字符')
       return
     }
+    cloudReadyRef.current = false
+    pendingOfflineMinutesRef.current = {}
     localStorage.setItem(SYNC_CODE_STORAGE_KEY, cleaned)
+    setState(loadLocalState(cleaned) ?? createInitialState(cleaned))
     setSyncStatus('connecting')
     setSyncCode(cleaned)
     setSettingsOpen(false)
@@ -450,10 +553,13 @@ export default function App() {
                 syncStatus={syncStatus}
                 hasPasscode={hasPasscode}
                 todayFocusMinutes={todayFocusMinutes}
-                onStartQuest={(q) => setActiveQuestId(q.id)}
+                showCatalog={planCatalogOpen}
+                onToggleCatalog={() => setPlanCatalogOpen((v) => !v)}
+                onStartQuest={handleStartQuestFromPlan}
                 onOpenStuck={(q) => setStuckQuestId(q.id)}
                 onRescheduleQuest={handleRescheduleQuest}
                 onOpenPasscode={() => setPasscodeOpen(true)}
+                onOpenProfile={() => setActiveTab('profile')}
               />
             )}
 

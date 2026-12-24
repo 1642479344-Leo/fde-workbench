@@ -15,6 +15,7 @@ import { useAsk } from './AskLayer'
 import { usePersistentState } from '../lib/persist'
 import { collectTerms } from '../lib/terms'
 import {
+  calcLevelFromExp,
   DIMENSION_META,
   localDateKey,
   type Quest,
@@ -30,10 +31,13 @@ interface PlanViewProps {
   syncStatus: 'connecting' | 'synced' | 'syncing' | 'local'
   hasPasscode: boolean
   todayFocusMinutes: number
+  showCatalog?: boolean
+  onToggleCatalog?: () => void
   onStartQuest: (quest: Quest) => void
   onOpenStuck: (quest: Quest) => void
   onRescheduleQuest: (quest: Quest) => void
   onOpenPasscode: () => void
+  onOpenProfile?: () => void
 }
 
 const ENERGY_OPTIONS: { id: EnergyMode; title: string; sub: string; count: number }[] = [
@@ -73,15 +77,23 @@ export function PlanView({
   syncStatus,
   hasPasscode,
   todayFocusMinutes,
+  showCatalog,
+  onToggleCatalog,
   onStartQuest,
   onOpenStuck,
   onRescheduleQuest,
   onOpenPasscode,
+  onOpenProfile,
 }: PlanViewProps) {
   const [energy, setEnergy] = usePersistentState<EnergyMode>('energy_mode', '30m')
-  const [showCatalog, setShowCatalog] = useState(false)
+  const [localShowCatalog, setLocalShowCatalog] = useState(false)
+  const isCatalogOpen = showCatalog ?? localShowCatalog
+  const handleToggleCatalog = onToggleCatalog ?? (() => setLocalShowCatalog((v) => !v))
   const { setLevel } = useAsk()
   const today = localDateKey()
+  const safeExp = Math.max(0, state.exp ?? 0)
+  const levelInfo = calcLevelFromExp(safeExp)
+  const remainExp = Math.max(0, levelInfo.nextLevelExp - levelInfo.currentExp)
 
   // 按未通关优先 -> 未改期优先 -> 最弱能力维度优先，生成今日推荐队列
   const orderedQueue = useMemo(() => {
@@ -129,12 +141,17 @@ export function PlanView({
 
   return (
     <div className="space-y-6 anim-fade-up">
-      {/* 顶部人文标题区 */}
-      <header className="pt-2 space-y-1.5">
+      {/* 顶部状态栏 + 人文标题区 */}
+      <header className="pt-2 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] uppercase tracking-[0.14em] text-[#8a7e72] font-medium">
-            01 · TODAY&apos;S FOCUS
-          </span>
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title={`当前 ${levelInfo.currentExp}/${levelInfo.nextLevelExp} EXP，再攒 ${remainExp} EXP 升级`}
+            className="pill pill-accent text-[11.5px] font-semibold py-1 px-2.5 tabular-nums active:opacity-80"
+          >
+            Lv.{levelInfo.level} · {safeExp} EXP
+          </button>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="pill text-[11.5px] py-1 px-2.5">
               <span
@@ -159,9 +176,14 @@ export function PlanView({
           </div>
         </div>
 
-        <h1 className="font-serif-cn text-[27px] font-bold text-[#1f1f1f] leading-tight">
-          今日 FDE 学习规划
-        </h1>
+        <div className="space-y-1">
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[#8a7e72] font-medium">
+            01 · TODAY&apos;S FOCUS
+          </div>
+          <h1 className="font-serif-cn text-[27px] font-bold text-[#1f1f1f] leading-tight">
+            今日 FDE 学习规划
+          </h1>
+        </div>
 
         <p className="text-[13.5px] text-[#8a7e72]">
           {formatChineseDate()}
@@ -327,20 +349,20 @@ export function PlanView({
       {/* 全部关卡折叠路线图（保留主线 + 支线 + 窗口 1 推送新关卡的随时自选入口） */}
       <section className="pt-1">
         <button
-          onClick={() => setShowCatalog((v) => !v)}
+          onClick={handleToggleCatalog}
           className="w-full paper px-4 py-3.5 flex items-center justify-between text-[13.5px] text-[#6f645a]"
         >
           <span>
             全部关卡目录 · 已完成 {state.completed_quests.length}/{allQuests.length} 关
           </span>
-          {showCatalog ? (
+          {isCatalogOpen ? (
             <ChevronUp className="w-4 h-4 text-[#8a7e72]" />
           ) : (
             <ChevronDown className="w-4 h-4 text-[#8a7e72]" />
           )}
         </button>
 
-        {showCatalog && (
+        {isCatalogOpen && (
           <div className="mt-3 space-y-2.5 anim-fade-up">
             {allQuests.map((q) => {
               const done = state.completed_quests.includes(q.id)

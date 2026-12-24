@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Lock, Settings } from 'lucide-react'
 import { RadarChart } from './RadarChart'
 import {
+  calcLevelFromExp,
   localDateKey,
   type DimensionKey,
   type Quest,
@@ -52,6 +53,13 @@ export function ProfileView({
   onBoostDimension,
 }: ProfileViewProps) {
   const todayKey = localDateKey()
+  const safeExp = Math.max(0, state.exp ?? 0)
+  const levelInfo = calcLevelFromExp(safeExp)
+  const expPercent = Math.min(
+    100,
+    Math.max(0, Math.round((levelInfo.currentExp / levelInfo.nextLevelExp) * 100)),
+  )
+  const remainExp = Math.max(0, levelInfo.nextLevelExp - levelInfo.currentExp)
 
   // 1) FDE 进阶第 X 天（按最早日志日期或连续打卡天数兜底）
   const journeyDays = useMemo(() => {
@@ -194,7 +202,38 @@ export function ProfileView({
         </button>
       </header>
 
-      {/* 2. 核心三列统计卡 */}
+      {/* 2. 等级与经验升级进度卡（直接复用 calcLevelFromExp） */}
+      <section className="paper-lg px-5 py-4 space-y-2.5" aria-label="等级与经验进度">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="font-serif-cn text-[25px] font-bold text-[#d97757] leading-none tabular-nums">
+              Lv.{levelInfo.level}
+            </span>
+            <span className="pill pill-accent text-[12px] font-semibold py-0.5 px-2.5 tabular-nums">
+              {safeExp} EXP
+            </span>
+          </div>
+          <span className="text-[12.5px] text-[#6f645a] font-medium tabular-nums shrink-0">
+            {levelInfo.currentExp} / {levelInfo.nextLevelExp} EXP
+          </span>
+        </div>
+
+        <div className="h-2 rounded-full bg-[#f3efea] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#d97757] transition-all duration-500"
+            style={{ width: `${expPercent}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between text-[12px] text-[#8a7e72]">
+          <span className="tabular-nums">当前等级进度 {expPercent}%</span>
+          <span className="text-[#b9613f] font-medium tabular-nums">
+            再攒 {remainExp} EXP 升级
+          </span>
+        </div>
+      </section>
+
+      {/* 3. 核心三列统计卡 */}
       <section className="paper-lg p-5">
         <div className="grid grid-cols-3 divide-x divide-[#eee8e0] text-center">
           <div className="px-2 space-y-1">
